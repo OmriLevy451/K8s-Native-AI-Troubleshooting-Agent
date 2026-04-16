@@ -2,19 +2,26 @@ import os
 import json
 from kafka import KafkaConsumer
 from kubernetes import client, config
-from langchain_community.llms import Ollama
+#from langchain_community.llms import Ollama
+from langchain_ollama import OllamaLLM
 from langchain_core.prompts import PromptTemplate
+from kubernetes.config.config_exception import ConfigException
 
 try:
     config.load_incluster_config()
-    v1 = client.CoreV1Api()
-except Exception as e:
-    print(f"Failed to load in-cluster config: {e}")
+    print("Loaded in-cluster config.")
+except ConfigException:
+    # for testing - Fall back to local kubeconfig
+    config.load_kube_config()
+    print("Loaded local kubeconfig.")
+
+v1 = client.CoreV1Api()
 
 
 ollama_base_url = os.getenv("OLLAMA_HOST", "http://host.minikube.internal:11434")
-llm = Ollama(model="llama3", base_url=ollama_base_url)
+#llm = Ollama(model="llama3", base_url=ollama_base_url)
 
+llm = OllamaLLM(model="llama3", base_url=ollama_base_url)
 template = """
 ### SYSTEM ROLE
 You are a Principal Kubernetes Site Reliability Engineer (SRE). You operate within a high-stakes automated remediation pipeline. Your objective is to generate the single most effective 'kubectl' command to either diagnose or resolve a reported infrastructure anomaly.

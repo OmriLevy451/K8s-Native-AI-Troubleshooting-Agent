@@ -1,0 +1,78 @@
+name: Sandbox Lab CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy-lab:
+    name: Provision Lab & Deploy Agent
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+# 1. Build both Docker Images
+      - name: BuildDockerImages
+        run: |
+          docker build -t ai-agent:latest -f Dockerfile .
+          docker build -t mock-ollama:latest -f mock/Dockerfile.mock ./mock
+
+      # 2. Spin up the "Lab"
+      - name: CreateKubernetesLab
+        uses: helm/kind-action@v1.8.0
+        with:
+          cluster_name: integration-lab-sandbox
+          wait: 120s
+
+      # 3. Inject both images directly into the cluster
+      - name: LoadLocalImagesIntoCluster
+        run: |
+          kind load docker-image ai-agent:latest --name integration-lab-sandbox
+          kind load docker-image mock-ollama:latest --name integration-lab-sandbox
+
+      # 4. Deploy Infrastructure & Agent
+      - name: DeployInfrastructure
+        run: |
+          sed -i 's|imagePullPolicy: IfNotPresent|imagePullPolicy: Never|' manifests/agent-deployment.yaml
+          sed -i 's|image: ai-agent:v2|image: ai-agent:latest|' manifests/agent-deployment.yaml
+          sed -i 's|value: "http://host.minikube.internal:11434"|value: "http://mock-ollama-svc:11434"|' manifests/agent-deployment.yaml
+
+          kubectl apply -f manifests/mock-ollama.yaml
+          kubectl apply -f manifests/kafka-deployment.yaml
+          kubectl apply -f manifests/agent-deployment.yaml
+
+      # 5. Validate Environment
+      - name: ValidateLabHealth
+        run: |
+          echo "Waiting for pods to initialize..."
+          kubectl wait --for=condition=ready pod -l app=kafka --timeout=300s
+          kubectl wait --for=condition=ready pod -l app=mock-ollama --timeout=60s
+          
+          echo "Integration Lab is fully operational!"
+          kubectl get pods -n default
+      # 6. E2E TEST: Inject a message and verify output
+      - name: RunEnd-to-EndAgentTest
+        run: |
+          echo "Injecting test error into Kafka..."
+          kubectl run e2e-test-producer --restart='Never' --image bitnamilegacy/kafka:latest --command -- \
+            sh -c "echo '{\"component\": \"test-pod\", \"message\": \"CrashLoopBackOff: standard error\"}' | kafka-console-producer.sh --broker-list kafka:9092 --topic system-errors"
+          
+          echo "Waiting 10 seconds for Agent to process and query Mock Ollama..."
+          sleep 10
+          
+          echo "Checking Agent Logs for success..."
+          # Grab the logs of the AI agent pod
+          AGENT_POD=$(kubectl get pod -l app=ai-agent -o jsonpath="{.items[0].metadata.name}")
+          kubectl logs $AGENT_POD > agent_logs.txt
+          
+          cat agent_logs.txt
+          
+          # The pipeline will fail if this string is NOT found in the logs
+          grep "AI Remediation Suggestion" agent_logs.txt
+          echo "E2E Test Passed: Agent successfully processed Kafka message and returned a K8s command!"
