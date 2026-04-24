@@ -57,6 +57,9 @@ def start_agent():
     kafka_servers = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
     consumer = KafkaConsumer(
         'system-errors',
+        group_id='sre-ai-remediation-group', # Added Consumer Groups
+        auto_offset_reset='earliest',        # If the agent crashes, start from the last uncommitted message
+        enable_auto_commit=False,            # We turn this off for safety (more on this later)
         bootstrap_servers=[kafka_servers],
         value_deserializer=lambda m: json.loads(m.decode('utf-8'))
     )
@@ -74,6 +77,7 @@ def start_agent():
         
         response = llm.invoke(formatted_prompt)
         print(f"AI Remediation Suggestion:\n{response}\n{'-'*40}")
+        consumer.commit()
 
 if __name__ == "__main__":
     start_agent()

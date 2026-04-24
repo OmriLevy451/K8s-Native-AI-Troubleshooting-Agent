@@ -34,7 +34,7 @@ metadata:
   labels:
     app: ai-agent
 spec:
-  replicas: 1
+  replicas: 3
   selector:
     matchLabels:
       app: ai-agent
@@ -48,8 +48,9 @@ spec:
       - name: agent
         image: ai-agent:v2
         imagePullPolicy: IfNotPresent
+        envFrom:
+          - configMapRef:
+              name: kafka-config
         env:
-        - name: KAFKA_BOOTSTRAP_SERVERS
-          value: "kafka:9092" 
         - name: OLLAMA_HOST
           value: "http://host.minikube.internal:11434"

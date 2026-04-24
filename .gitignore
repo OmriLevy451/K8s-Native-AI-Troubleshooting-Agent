@@ -4,3 +4,7 @@ __pycache__/
 .env 
 .vscode/ 
 .idea/ 
+.claude/worktrees/
+.claude/agent-memory/
+.claude/settings.local.json
+CLAUDE.local.md

@@ -1,0 +1,39 @@
+---
+# Shared Kafka configuration consumed by every producer, consumer, and the AI agent.
+#
+# Per-Deployment values that DIFFER across pods (TOPIC, RATE_HZ, MESSAGE_TYPE,
+# GROUP_ID, CONSUMER_NAME) are NOT defined here — they live inline in each
+# Deployment's `env:` block. This ConfigMap is only for values that are the
+# same for every workload that talks to Kafka.
+#
+# Usage in a Deployment:
+#   envFrom:
+#     - configMapRef:
+#         name: kafka-config
+#
+# Or to pull a single key:
+#   env:
+#     - name: KAFKA_BOOTSTRAP_SERVERS
+#       valueFrom:
+#         configMapKeyRef:
+#           name: kafka-config
+#           key: KAFKA_BOOTSTRAP_SERVERS
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-config
+  namespace: default
+  labels:
+    app.kubernetes.io/part-of: kafka-traffic-system
+data:
+  # Broker endpoint (matches the Service in kafka-deployment.yaml).
+  KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+
+  # How often noise consumers print their throughput counter (seconds).
+  LOG_INTERVAL_SECONDS: "10"
+
+  # Default log level for producer/consumer Python processes.
+  LOG_LEVEL: "INFO"
+
+  # Kafka client identifier prefix; individual pods append their hostname.
+  CLIENT_ID_PREFIX: "traffic-system"
