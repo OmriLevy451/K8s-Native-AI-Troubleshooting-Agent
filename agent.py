@@ -18,7 +18,7 @@ except ConfigException:
 v1 = client.CoreV1Api()
 
 
-ollama_base_url = os.getenv("OLLAMA_HOST", "http://host.minikube.internal:11434")
+ollama_base_url = os.getenv("OLLAMA_HOST", "http://host.docker.internal:11434")
 #llm = Ollama(model="llama3", base_url=ollama_base_url)
 
 llm = OllamaLLM(model="llama3", base_url=ollama_base_url)

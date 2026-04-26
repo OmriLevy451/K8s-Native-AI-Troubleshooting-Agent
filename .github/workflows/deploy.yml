@@ -41,7 +41,7 @@ jobs:
         run: |
           sed -i 's|imagePullPolicy: IfNotPresent|imagePullPolicy: Never|' manifests/agent-deployment.yaml
           sed -i 's|image: ai-agent:v2|image: ai-agent:latest|' manifests/agent-deployment.yaml
-          sed -i 's|value: "http://host.minikube.internal:11434"|value: "http://mock-ollama-svc:11434"|' manifests/agent-deployment.yaml
+          sed -i 's|value: "http://host.docker.internal:11434"|value: "http://mock-ollama-svc:11434"|' manifests/agent-deployment.yaml
 
           kubectl apply -f manifests/mock-ollama.yaml
           kubectl apply -f manifests/kafka-deployment.yaml

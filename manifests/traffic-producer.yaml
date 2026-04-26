@@ -1,0 +1,32 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: producer-pod-lifecycle-events
+  labels:
+    app: application-logs
+    group: noise
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: application-logs
+  template:
+    metadata:
+      labels:
+        app: application-logs
+    spec:
+      containers:
+      - name: app-logs-producer
+        image: justrand0mz/dynamic-producer:v3
+        imagePullPolicy: IfNotPresent
+        envFrom:
+          - configMapRef:
+              name: kafka-config
+        env:
+        - name: TOPIC
+          value: "application-logs"
+        - name: MESSAGE_TYPE
+          value: "log"
+        - name: RATE_HZ
+          value: "10"

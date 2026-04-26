@@ -9,5 +9,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY agent.py .
 
-CMD ["python", "-u", "agent.py"]python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
+CMD ["python", "-u", "agent.py"]

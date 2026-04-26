@@ -54,7 +54,7 @@ Deploy the Kafka broker and service to your cluster:
 3. Build and Deploy the Agent
     docker build -t ai-agent:v2 .
 # If using Minikube, load the image directly:
-# minikube image load ai-agent:v2
+# Kind load docker-image ai-agent:v2
     kubectl apply -f manifests/agent-deployment.yaml
 
 4. Configure Ollama

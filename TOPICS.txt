@@ -1,0 +1,11 @@
+system-errors
+
+application-logs
+
+pod-lifecycle-events
+
+metrics-alerts
+
+audit-logs
+
+network-events
