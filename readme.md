@@ -22,45 +22,80 @@ This project has recently been overhauled to support enterprise-grade deployment
 
 ## 🏗️ Architecture
 
-1. **Event Source:** An external system or monitor publishes JSON-formatted error messages to the Kafka broker.
-2. **AI Agent:** A Python application (`agent.py`) running in a Kubernetes Deployment consumes the messages.
+1. **Event Source — Event Watcher (Go):** A Go controller (`watcher/`) watches the Kubernetes Events API for `Warning` events (FailedScheduling, BackOff, OOMKilled, ErrImagePull, etc.), dedupes them per `(involvedObject.UID, reason)` over a TTL window, and publishes JSON to the Kafka `system-errors` topic.
+2. **AI Agent:** A Python application (`agent.py`) running in a Kubernetes Deployment consumes the messages from `system-errors`.
 3. **Context Gathering:** The agent authenticates with the Kubernetes API using its in-cluster ServiceAccount to fetch the current state of cluster resources.
 4. **Inference:** The error data and cluster context are passed to a locally hosted LLM (Ollama) via LangChain.
 5. **Output:** The agent logs the exact `kubectl` command and a technical rationale for the automated remediation system to execute.
 
 ## 🛠️ Prerequisites
 
-* **Kubernetes Cluster** (Minikube, kind, or managed K8s)
-* **kubectl** configured to interact with your cluster
+* **kind** cluster (the project provisions one via Terraform — see `terraform/`)
+* **kubectl** configured to interact with your kind cluster
 * **Docker**
+* **Go** (1.22+) — to build the event watcher
 * **Terraform** (v1.0+)
-* **Ollama** running locally or in-cluster (configured to serve `llama3`)
+* **Ollama** running on the host (default: `http://host.docker.internal:11434`) and serving `llama3`
 
 ## ⚙️ Setup and Installation
 
-### 1. Infrastructure Provisioning (Terraform)
-Initialize and apply the Terraform configuration to set up the foundational environment:
+The order below matters: ConfigMap → Kafka → topic-creation Job → images → workloads. Skipping the wait steps will cause the topic-creation Job or the watcher/agent to crash-loop until Kafka is reachable.
+
+### 1. Provision the kind cluster (Terraform)
 ```bash
+cd terraform
 terraform init
-terraform plan
 terraform apply
+cd ..
+```
 
+### 2. Apply the Kafka ConfigMap
+Shared by every producer, consumer, and the agent.
+```bash
+kubectl apply -f manifests/kafka-config.yaml
+```
 
-2. Deploy Kafka
-Deploy the Kafka broker and service to your cluster:
-    kubectl apply -f manifests/kafka-deployment.yaml
+### 3. Deploy Kafka and wait for it
+```bash
+kubectl apply -f manifests/kafka-deployment.yaml
+kubectl wait --for=condition=ready pod -l app=kafka --timeout=120s
+```
 
+### 4. Create Kafka topics
+Runs as a Job; creates `system-errors` plus the noise topics documented in `TOPICS.txt`.
+```bash
+kubectl apply -f manifests/kafka-setup-job.yaml
+kubectl wait --for=condition=complete job/kafka-setup --timeout=120s
+```
 
-3. Build and Deploy the Agent
-    docker build -t ai-agent:v2 .
-# If using Minikube, load the image directly:
-# Kind load docker-image ai-agent:v2
-    kubectl apply -f manifests/agent-deployment.yaml
+### 5. Build the agent and watcher images
+```bash
+# AI agent (Python)
+docker build -t ai-agent:v2 .
 
-4. Configure Ollama
-Ensure Ollama is accessible to the agent. By default, the agent expects Ollama at:
+# Event watcher (Go) — first time only:
+(cd watcher && go mod tidy)
+docker build -t event-watcher:v1 watcher/
 
-    http://host.minikube.internal:11434
+# Load both into the kind cluster so imagePullPolicy: IfNotPresent works
+kind load docker-image ai-agent:v2 event-watcher:v1
+```
+
+### 6. Deploy the agent and watcher
+```bash
+kubectl apply -f manifests/agent-deployment.yaml
+kubectl apply -f manifests/watcher-deployment.yaml
+```
+
+### 7. (Optional) Generate background traffic
+```bash
+kubectl apply -f manifests/traffic-producer.yaml
+```
+
+### 8. Configure Ollama
+The agent expects Ollama at the value of `OLLAMA_HOST` in `manifests/agent-deployment.yaml`. On kind the typical value is:
+
+    http://host.docker.internal:11434
 
 
 Testing and Local Development

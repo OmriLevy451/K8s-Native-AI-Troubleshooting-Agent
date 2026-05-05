@@ -1,0 +1,67 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: event-watcher-sa
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: event-watcher-role
+rules:
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: event-watcher-rolebinding
+subjects:
+  - kind: ServiceAccount
+    name: event-watcher-sa
+    namespace: default
+roleRef:
+  kind: ClusterRole
+  name: event-watcher-role
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: event-watcher
+  labels:
+    app: event-watcher
+spec:
+  # Single replica on purpose: each replica runs its own watch + in-memory
+  # dedup cache, so N replicas would publish the same Warning N times.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: event-watcher
+  template:
+    metadata:
+      labels:
+        app: event-watcher
+    spec:
+      serviceAccountName: event-watcher-sa
+      containers:
+        - name: watcher
+          image: event-watcher:v1
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: kafka-config
+          env:
+            - name: KAFKA_TOPIC
+              value: "system-errors"
+            - name: DEDUP_TTL
+              value: "5m"
+          resources:
+            requests:
+              cpu: "20m"
+              memory: "32Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
